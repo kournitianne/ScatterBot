@@ -235,6 +235,7 @@ async def handle_noob(interaction: discord.Interaction):
         BOTPROFILE_CHANNEL_IDS,
         COOK_CHANNEL_IDS,
         PEARL_HUNTER_CHANNEL_ID,
+        PEARL_PING_ROLES,
         POINT_CHANNEL_ID,
         PLOT_CHANNEL_ID,
     )
@@ -255,6 +256,15 @@ async def handle_noob(interaction: discord.Interaction):
         name="🍳 /cook",
         value=f"Generate a TSP route image. Must be used in {cook_channels}.",
         inline=False
+    )
+    embed.add_field(
+        name="🔔 /pearlping",
+        value=(
+            "Choose which pearl-count milestone role pings to receive. "
+            f"{sum(setting['role_id'] is not None for setting in PEARL_PING_ROLES.values())}"
+            f"/{len(PEARL_PING_ROLES)} roles configured."
+        ),
+        inline=False,
     )
     botprofile_channels = ", ".join(
         f"<#{channel_id}>" for channel_id in BOTPROFILE_CHANNEL_IDS

@@ -7,6 +7,7 @@ from command_modules.daily_stats import create_daily_stats_view
 from command_modules.pearldebt.debt_commands import PearlDebtCommands
 from command_modules.services import summarize_daily_stats
 from command_modules.bot_profile import handle_botprofile
+from command_modules.pearl_ping import handle_pearlping
 from utils import get_point_data, get_point_user
 
 def register_commands(
@@ -52,6 +53,10 @@ def register_commands(
     @app_commands.describe(url="Public HTTPS URL of the new profile image")
     async def botprofile(interaction: discord.Interaction, url: str):
         await handle_botprofile(interaction, url, config_module)
+
+    @tree.command(name="pearlping", description="Choose which pearl milestone role pings you want")
+    async def pearlping(interaction: discord.Interaction):
+        await handle_pearlping(interaction, config_module.PEARL_PING_ROLES)
 
     @tree.command(name="cook", description="Generate TSP route image")
     async def cook(

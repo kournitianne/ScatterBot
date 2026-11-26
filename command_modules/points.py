@@ -22,6 +22,7 @@ from views import ConfirmYesterdayView, UndoPointView
 from collections import defaultdict
 from command_modules.pearldebt.ledger import add_pearls_owed
 from command_modules.rendering import generate_fake_point, overlay_fake_pearl
+from command_modules.pearl_ping import send_crossed_milestones
 temp_dir = tempfile.mkdtemp(prefix="scatterbot_")
 
 PLOT_CACHE: dict[str, dict] = {}
@@ -131,8 +132,12 @@ async def handle_point(interaction: discord.Interaction, x: float, y: float, col
     # ─────────────────────────────────────────
     # APPLY POINT
     # ─────────────────────────────────────────
+    old_village_count = len(current_data[village])
+    old_total = sum(len(points) for points in current_data.values())
     new_point = create_point(x, y, color, user_id=interaction.user.id)
     current_data[village].append(new_point)
+    new_village_count = len(current_data[village])
+    new_total = sum(len(points) for points in current_data.values())
 
     save_data(current_data)
     set_cached_data(refresh_data_cache())
@@ -198,6 +203,15 @@ async def handle_point(interaction: discord.Interaction, x: float, y: float, col
     success_embed.set_footer(text=f"Submitted by {interaction.user.display_name}")
 
     await interaction.response.send_message(embed=success_embed, ephemeral=True)
+    await send_crossed_milestones(
+        interaction,
+        village=village,
+        old_village_count=old_village_count,
+        new_village_count=new_village_count,
+        old_total=old_total,
+        new_total=new_total,
+        role_settings=config.PEARL_PING_ROLES,
+    )
 
 
 async def handle_plot(interaction: discord.Interaction, village: str, deps: dict):

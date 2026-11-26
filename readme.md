@@ -48,10 +48,27 @@ GUILD_ID=123456789012345678
 RESIDENT_ROLE_ID=123456789012345678
 PEARL_ROLE_ID=123456789012345678
 VILLAGES=Dogville,Wheat Street,An Bread Capital
+DOGVILLE_PING_20_ROLE_ID=
+DOGVILLE_PING_33_ROLE_ID=
+DOGVILLE_PING_55_ROLE_ID=
+CAPITAL_PING_20_ROLE_ID=
+CAPITAL_PING_33_ROLE_ID=
+CAPITAL_PING_55_ROLE_ID=
+ALL_PING_20_ROLE_ID=
+ALL_PING_40_ROLE_ID=
+ALL_PING_55_ROLE_ID=
+ALL_PING_70_ROLE_ID=
+ALL_PING_85_ROLE_ID=
+ALL_PING_100_ROLE_ID=
+ALL_PING_115_ROLE_ID=
+ALL_PING_130_ROLE_ID=
+PEARL_REFILLER_ROLE_ID=
 ```
 
 Notes:
 - `VILLAGES` is optional. If omitted, built-in defaults are used.
+- Fill each pearl ping role ID with that existing Discord role's ID. `/pearlping` lets members opt into multiple configured milestone roles; leave a role ID blank to disable that tier.
+- Fill `PEARL_REFILLER_ROLE_ID` to mention Pearl Refiller on the daily reset message. The bot needs permission to mention the configured roles.
 - Never commit `.env`.
 
 ### 3. Install dependencies
@@ -75,6 +92,7 @@ python main.py
 | `/plot` | Plot village points (with fake decoy point). |
 | `/plotdetailed` | Plot village points without fake decoy point. |
 | `/cook` | Generate a shared town route with a requester-specific fake pearl. |
+| `/pearlping` | Choose which configured pearl milestone role pings to receive. |
 | `/botprofile` | Change the bot profile picture from a public HTTPS image URL (available in #pearl-hunter and #pearl-map-helper). |
 | `/villages` | Show point totals by village. |
 | `/townplot` | Render a town layout from `towns/<village>.json`. |
