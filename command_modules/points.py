@@ -21,6 +21,7 @@ from utils import get_point_data, get_point_user
 from views import ConfirmYesterdayView, UndoPointView
 from collections import defaultdict
 from command_modules.pearldebt.ledger import add_pearls_owed
+from command_modules.rendering import generate_fake_point, overlay_fake_pearl
 temp_dir = tempfile.mkdtemp(prefix="scatterbot_")
 
 PLOT_CACHE: dict[str, dict] = {}
@@ -211,6 +212,10 @@ async def handle_plot(interaction: discord.Interaction, village: str, deps: dict
     get_top_contributors = deps["get_top_contributors"]
     log_action = deps["log_action"]
 
+    if not await require_channel(config.PLOT_CHANNEL_ID, config.POINT_CHANNEL_ID)(interaction):
+        return
+
+    await interaction.response.defer(ephemeral=True)
     cached = PLOT_CACHE.get(village)
 
     if cached:
@@ -222,23 +227,15 @@ async def handle_plot(interaction: discord.Interaction, village: str, deps: dict
             embed = cached["embed"]
             buf.seek(0)
 
-            await interaction.response.send_message(
+            await interaction.edit_original_response(
                 embed=embed,
-                file=discord.File(buf, "map.png"),
-                ephemeral=True
+                attachments=[discord.File(buf, "map.png")],
             )
             return
-    refresh_data_cache = deps["refresh_data_cache"]
-    require_channel = deps["require_channel"]
-    generate_plot = deps["generate_plot"]
-    get_top_contributors = deps["get_top_contributors"]
-    log_action = deps["log_action"]
 
     current_data = refresh_data_cache()
-    if not await require_channel(config.PLOT_CHANNEL_ID, config.POINT_CHANNEL_ID)(interaction):
-        return
     if village not in current_data or not current_data[village]:
-        await interaction.response.send_message("That village has no data.", ephemeral=True)
+        await interaction.edit_original_response(content="That village has no data.")
         return
 
     buf, fake_point = generate_plot(village, current_data[village], include_fake=True, user_id=interaction.user.id)
@@ -272,7 +269,7 @@ async def handle_plot(interaction: discord.Interaction, village: str, deps: dict
     )
 
     file = discord.File(buf, "map.png")
-    await interaction.response.send_message(embed=embed, file=file, ephemeral=True)
+    await interaction.edit_original_response(embed=embed, attachments=[file])
 
     #inder here
     PLOT_CACHE[village] = {
@@ -309,7 +306,10 @@ async def handle_plot_detailed(interaction: discord.Interaction, village: str, d
 async def handle_villages(interaction: discord.Interaction, deps: dict):
     require_channel = deps["require_channel"]
 
-    if not await require_channel(config.POINT_CHANNEL_ID)(interaction):
+    if not await require_channel(
+        config.POINT_CHANNEL_ID,
+        config.PEARL_HUNTER_CHANNEL_ID,
+    )(interaction):
         return
 
     current_data = load_data()
@@ -415,8 +415,13 @@ async def handle_undo(interaction: discord.Interaction, village: str, deps: dict
         ephemeral=True
     )
 async def handle_cook(interaction: discord.Interaction, color: str, village: str, seconds: int, deps: dict):
+    require_channel = deps["require_channel"]
+    if not await require_channel(*config.COOK_CHANNEL_IDS)(interaction):
+        return
+
     safe_village = village.strip() if village else "Dogville"
     safe_village = safe_village.replace(" ", "_")
+    fake_point = generate_fake_point(interaction.user.id, config.COLOR_OPTIONS)
     await interaction.response.defer(ephemeral=True)
     village_raw = village.strip()
     village = normalize_village_input(village_raw, config.VILLAGE_OPTIONS)
@@ -456,24 +461,20 @@ async def handle_cook(interaction: discord.Interaction, color: str, village: str
                 )
             kwargs = {"content": message}
             if latest_cached:
-                old_buf = latest_cached["buf"]
+                old_buf = overlay_fake_pearl(
+                    latest_cached["buf"],
+                    fake_point,
+                    config.PLOT_COLORS,
+                )
                 old_embed = latest_cached["embed"]
-                old_buf.seek(0)
                 kwargs["embed"] = old_embed
                 kwargs["attachments"] = [discord.File(old_buf, "route.png")]
             await interaction.edit_original_response(**kwargs)
             return
     refresh_data_cache = deps["refresh_data_cache"]
-    require_channel = deps["require_channel"]
     generate_plot = deps["generate_plot"]
 
     current_data = refresh_data_cache()
-
-    if not await require_channel(
-        config.PLOT_CHANNEL_ID,
-        config.POINT_CHANNEL_ID
-    )(interaction):
-        return
 
     if village not in current_data or not current_data[village]:
         await interaction.edit_original_response(content="That village has no data.")
@@ -498,10 +499,8 @@ async def handle_cook(interaction: discord.Interaction, color: str, village: str
     cached = COOK_CACHE.get(cache_key)
 
     if cached and cached.get("hash") == data_hash:
-        buf = cached["buf"]
+        buf = overlay_fake_pearl(cached["buf"], fake_point, config.PLOT_COLORS)
         embed = cached["embed"]
-
-        buf.seek(0)
 
         await interaction.followup.send(
             embed=embed,
@@ -512,10 +511,12 @@ async def handle_cook(interaction: discord.Interaction, color: str, village: str
 
     # SHOW OLD RESULT IMMEDIATELY WHILE NEW ONE COOKS
     if latest_cached:
-        old_buf = latest_cached["buf"]
+        old_buf = overlay_fake_pearl(
+            latest_cached["buf"],
+            fake_point,
+            config.PLOT_COLORS,
+        )
         old_embed = latest_cached["embed"]
-
-        old_buf.seek(0)
 
         await interaction.followup.send(
             content="♻️ Showing previous cook while generating updated route...",
@@ -545,7 +546,7 @@ async def handle_cook(interaction: discord.Interaction, color: str, village: str
         content=f"⏳ Starting cook for **{village}**... ({seconds}s)"
     )
 
-    buf_plot, _ = generate_plot(village,data,include_fake=True,user_id=interaction.user.id)
+    buf_plot, _ = generate_plot(village, data, include_fake=False, user_id=None)
     plot_path = os.path.join(temp_dir, f"{safe_village}_bg.png")
     # IMPORTANT: force safe filename (NO SPACES ISSUES)
 
@@ -555,7 +556,21 @@ async def handle_cook(interaction: discord.Interaction, color: str, village: str
     bg_path = plot_path
     old_distance = latest_cached.get("distance") if latest_cached else None
 
-    asyncio.create_task(_cook_worker(interaction,village,safe_village,color,seconds,deps,job_id,plot_path,data_hash,old_distance))
+    asyncio.create_task(
+        _cook_worker(
+            interaction,
+            village,
+            safe_village,
+            color,
+            seconds,
+            deps,
+            job_id,
+            plot_path,
+            data_hash,
+            old_distance,
+            fake_point,
+        )
+    )
 async def run_countdown(village, job_id, seconds, update_status):
     state = COOKING.get(village)
     if not state or state.get("job_id") != job_id or state.get("cancelled"):
@@ -567,7 +582,19 @@ async def run_countdown(village, job_id, seconds, update_status):
         await update_status("Cooking", seconds - i)
         await asyncio.sleep(1)
 
-async def _cook_worker(interaction, village, safe_village, color, seconds, deps, job_id, bg_path, data_hash, old_distance):
+async def _cook_worker(
+    interaction,
+    village,
+    safe_village,
+    color,
+    seconds,
+    deps,
+    job_id,
+    bg_path,
+    data_hash,
+    old_distance,
+    fake_point,
+):
     refresh_data_cache = deps["refresh_data_cache"]
     cook_scope = (village, color.lower())
     LAST_COOK_SECONDS[cook_scope] = seconds
@@ -699,9 +726,10 @@ async def _cook_worker(interaction, village, safe_village, color, seconds, deps,
             NEW_COLOR[(village, color.lower())] = False
         PLOT_CACHE.pop(village, None)
 
+        response_buf = overlay_fake_pearl(buf, fake_point, config.PLOT_COLORS)
         await interaction.followup.send(
             embed=embed,
-            file=discord.File(buf, "route.png"),
+            file=discord.File(response_buf, "route.png"),
             ephemeral=True
         )
 

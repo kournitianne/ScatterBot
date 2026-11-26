@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 from matplotlib.patches import Rectangle
+import lightning
 
 # =========================
 # ⚙️ CONTROL PANEL (EQUIVALENT OF BASH VARS)
@@ -336,6 +337,17 @@ for i in route:
 
     pts.append((nx, ny))
 
+LIGHTNING_OUT = os.path.join(OUTDIR, f"{GROUP_FILE}_lightning.png")
+
+lightning.render_lightning_overlay(
+    pts=pts,
+    canvas_size=CANVAS_SIZE,
+    center=None,  # or (CANVAS_SIZE/2, CANVAS_SIZE/2)
+    out_path=LIGHTNING_OUT
+)
+
+print("Lightning:", LIGHTNING_OUT)
+
 if not pts:
     pts = [(0, 0), (CANVAS_SIZE, CANVAS_SIZE)]
 
@@ -345,6 +357,13 @@ ys = [p[1] for p in pts] + [pts[0][1]]
 bg = mpimg.imread(BG) if BG and os.path.exists(BG) else None
 
 fig, ax = plt.subplots(figsize=(12.8, 12.8), dpi=100)
+if os.path.exists(LIGHTNING_OUT):
+    lightning_img = mpimg.imread(LIGHTNING_OUT)
+    ax.imshow(
+        lightning_img,
+        extent=[0, CANVAS_SIZE, 0, CANVAS_SIZE],
+        alpha=1
+    )
 fig.patch.set_alpha(0)
 ax.set_facecolor((0, 0, 0, 0))
 

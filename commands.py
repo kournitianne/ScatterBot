@@ -9,7 +9,7 @@ from utils import log_action, require_channel, create_point, get_point_data, get
 from views import ConfirmClearView
 import xp
 # https://discord.com/oauth2/authorize?client_id=1385341075572396215&permissions=2147609600
-from datetime import datetime
+from datetime import datetime, timedelta
 from command_modules import points as points_module, town as town_module, admin as admin_module, rendering as rendering_module, town_storage as town_storage_module, backup_storage as backup_storage_module, town_editor as town_editor_module, registry_helpers as registry_helpers_module, services as services_module, command_registry as command_registry_module
 
 
@@ -209,11 +209,23 @@ async def send_milestone_message(client, user_id: int, milestone_type: str, valu
 
 def clear_all_points():
     global data
+    today = datetime.utcnow().date()
+    previous_month_start = (
+        today.replace(day=1) - timedelta(days=1)
+    ).replace(day=1)
+    history_days = (today - previous_month_start).days + 1
     current_data, goats, daily_stats = services_module.clear_all_points(
         load_data_fn=load_data,
         save_data_fn=save_data,
         backup_points_fn=backup_points,
         get_point_user_fn=get_point_user,
+        get_point_data_fn=get_point_data,
+        load_recent_points_fn=lambda current_data: backup_storage_module.load_recent_points(
+            current_data,
+            BACKUP_DIR,
+            days=history_days,
+        ),
+        color_options=config.COLOR_OPTIONS,
         xp_module=xp,
     )
     data = current_data

@@ -74,6 +74,8 @@ python main.py
 | `/undo` | Remove your most recent point from a village. |
 | `/plot` | Plot village points (with fake decoy point). |
 | `/plotdetailed` | Plot village points without fake decoy point. |
+| `/cook` | Generate a shared town route with a requester-specific fake pearl. |
+| `/botprofile` | Change the bot profile picture from a public HTTPS image URL (available in #pearl-hunter and #pearl-map-helper). |
 | `/villages` | Show point totals by village. |
 | `/townplot` | Render a town layout from `towns/<village>.json`. |
 | `/townedit` | Open chunk-based town editing tools. |

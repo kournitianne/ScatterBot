@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import discord
 from discord import app_commands, Interaction
+from command_modules.backup_storage import load_test_daily_stats_fixtures
+from command_modules.daily_stats import create_daily_stats_view
 from command_modules.pearldebt.debt_commands import PearlDebtCommands
+from command_modules.services import summarize_daily_stats
+from command_modules.bot_profile import handle_botprofile
+from utils import get_point_data, get_point_user
 
 def register_commands(
     tree: app_commands.CommandTree,
@@ -43,6 +48,11 @@ def register_commands(
         get_top_contributors_fn=get_top_contributors_fn,
         handle_cook_fn=points_module.handle_cook,
     )
+    @tree.command(name="botprofile", description="Change the bot profile picture from an image URL")
+    @app_commands.describe(url="Public HTTPS URL of the new profile image")
+    async def botprofile(interaction: discord.Interaction, url: str):
+        await handle_botprofile(interaction, url, config_module)
+
     @tree.command(name="cook", description="Generate TSP route image")
     async def cook(
         interaction: discord.Interaction,
@@ -147,6 +157,53 @@ def register_commands(
     @tree.command(name="clearmaps", description="Clear all points from all villages")
     async def clearmaps(interaction: Interaction):
         await admin_module.handle_clearmaps(interaction, admin_deps)
+
+    @tree.command(name="testdailystats", description="Post a sample daily mapper stats message")
+    async def test_daily_stats(interaction: discord.Interaction):
+        if interaction.user.id not in config_module.ADMIN_USER_IDS:
+            await interaction.response.send_message(
+                "❌ You are not allowed to use this.",
+                ephemeral=True,
+            )
+            return
+
+        try:
+            sample_data, historical_data = load_test_daily_stats_fixtures(days=62)
+        except FileNotFoundError as exc:
+            await interaction.response.send_message(str(exc), ephemeral=True)
+            return
+
+        fixture_users = {
+            100000000000000001: interaction.user.id,
+            100000000000000002: interaction.client.user.id,
+            100000000000000003: interaction.guild.owner_id,
+        }
+        for dated_dataset in historical_data:
+            for points in dated_dataset["data"].values():
+                for point in points:
+                    point["user_id"] = fixture_users.get(point.get("user_id"), point.get("user_id"))
+
+        sample_stats = summarize_daily_stats(
+            sample_data,
+            historical_data,
+            get_point_user,
+            get_point_data,
+            config_module.COLOR_OPTIONS,
+        )
+        fixture_dates = [
+            dated_data["date"].strftime("%b %d")
+            for dated_data in historical_data
+        ]
+        view = create_daily_stats_view(
+            sample_stats,
+            title="🧹 Maps Cleared · Test",
+            note=f"Test JSON fixtures · {fixture_dates[-1]}–{fixture_dates[0]}",
+        )
+        await interaction.response.send_message(
+            embed=view.make_embed(),
+            view=view,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     @tree.command(name="villages", description="List all tracked villages and how many points are in each")
     async def list_villages(interaction: discord.Interaction):

@@ -231,7 +231,13 @@ async def handle_sync(interaction: discord.Interaction, tree, deps: dict):
 
 
 async def handle_noob(interaction: discord.Interaction):
-    from config import POINT_CHANNEL_ID, PLOT_CHANNEL_ID
+    from config import (
+        BOTPROFILE_CHANNEL_IDS,
+        COOK_CHANNEL_IDS,
+        PEARL_HUNTER_CHANNEL_ID,
+        POINT_CHANNEL_ID,
+        PLOT_CHANNEL_ID,
+    )
 
     embed = discord.Embed(
         title="📖 PearlMapBot Help",
@@ -244,6 +250,23 @@ async def handle_noob(interaction: discord.Interaction):
         value=f"Add a point to a village. Earns 1 XP per point added.\nMust be used in <#{POINT_CHANNEL_ID}>.",
         inline=False
     )
+    cook_channels = ", ".join(f"<#{channel_id}>" for channel_id in COOK_CHANNEL_IDS)
+    embed.add_field(
+        name="🍳 /cook",
+        value=f"Generate a TSP route image. Must be used in {cook_channels}.",
+        inline=False
+    )
+    botprofile_channels = ", ".join(
+        f"<#{channel_id}>" for channel_id in BOTPROFILE_CHANNEL_IDS
+    )
+    embed.add_field(
+        name="🖼️ /botprofile",
+        value=(
+            "Change the bot profile picture from an HTTPS image URL. "
+            f"Anyone can use it in {botprofile_channels}."
+        ),
+        inline=False
+    )
     embed.add_field(
         name="🗺️ /plot",
         value=f"Generate a plotted map image. Must be used in <#{PLOT_CHANNEL_ID}>.",
@@ -251,7 +274,10 @@ async def handle_noob(interaction: discord.Interaction):
     )
     embed.add_field(
         name="📊 /villages",
-        value=f"Shows current tracked village stats (use in <#{POINT_CHANNEL_ID}>).",
+        value=(
+            "Shows current tracked village stats (use in "
+            f"<#{POINT_CHANNEL_ID}> or <#{PEARL_HUNTER_CHANNEL_ID}>)."
+        ),
         inline=False
     )
     embed.add_field(

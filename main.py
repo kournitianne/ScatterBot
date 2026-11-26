@@ -1,10 +1,12 @@
 import discord
 import json
+import logging
 import os
 from datetime import datetime
 from discord.ext import tasks
 from config import TOKEN, LOG_CHANNEL_ID, GUILD_ID, PLOT_CHANNEL_ID, POINT_CHANNEL_ID
 from commands import register_commands, clear_all_points
+from command_modules.daily_stats import create_daily_stats_view
 from command_modules.pearldebt.ledger import snapshot_pearldebt_before_reset
 
 intents = discord.Intents.default()
@@ -12,9 +14,11 @@ intents.guilds = True
 intents.members = True
 client = discord.Client(intents=intents)
 tree = discord.app_commands.CommandTree(client)
+logger = logging.getLogger(__name__)
 
 RESET_STATE_FILE = "reset_state.json"
 last_reset_date = None
+commands_registered = False
 
 
 def load_last_reset_date():
@@ -50,49 +54,69 @@ async def send_reset_messages(goats, daily_stats):
                 continue
 
         if channel_id == PLOT_CHANNEL_ID:
-            embed = discord.Embed(
-                title="🔄 Pearl Spawns Reset",
-                description="The maps have been reset. Please wait for today's pearls to be plotted!",
-                color=discord.Color.blue()
-            )
-            
-            # Add daily stats
-            if daily_stats:
-                stats_text = f"**Total Points:** {daily_stats['total_points']}\n"
-                stats_text += f"**Contributors:** {daily_stats['contributors']}\n"
-                stats_text += f"**Villages Mapped:** {daily_stats['villages']}"
-                embed.add_field(name="📊 Yesterday's Stats", value=stats_text, inline=False)
-            
-            # Add GOAT celebrations
-            if goats:
-                goat_lines = [f"🐐 <@{user_id}> — **{count}** points in **{village}**" for user_id, count, village in goats]
-                embed.add_field(name="🏆 GOAT Achievements", value="\n".join(goat_lines), inline=False)
-            
-            embed.set_footer(text="Maps cleared • Good luck mapping today!")
-            await channel.send(embed=embed)
-        else:
-            embed = discord.Embed(
-                title="🧹 Maps Cleared",
-                description="All village maps have been reset for today.",
-                color=discord.Color.green()
-            )
-            if daily_stats:
-                embed.add_field(
-                    name="Yesterday's Total",
-                    value=f"**{daily_stats['total_points']}** points mapped",
-                    inline=False
+            view = (
+                create_daily_stats_view(
+                    daily_stats,
+                    title="🔄 Pearl Spawns Reset",
+                    note="Maps cleared • Good luck mapping today!",
                 )
-            await channel.send(embed=embed)
+                if daily_stats
+                else None
+            )
+            embed = view.make_embed() if view else discord.Embed(
+                title="🔄 Pearl Spawns Reset",
+                color=discord.Color.blue(),
+            )
+            embed.description = (
+                "The maps have been reset. Please wait for today's pearls to be plotted!"
+            )
+            if goats:
+                goat_lines = [
+                    f"🐐 <@{user_id}> — **{count}** points in **{village}**"
+                    for user_id, count, village in goats
+                ]
+                embed.add_field(
+                    name="🏆 GOAT Achievements",
+                    value="\n".join(goat_lines),
+                    inline=False,
+                )
+            await channel.send(
+                embed=embed,
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        else:
+            view = (
+                create_daily_stats_view(
+                    daily_stats,
+                    title="🧹 Maps Cleared",
+                    note="All village maps reset",
+                )
+                if daily_stats
+                else None
+            )
+            await channel.send(
+                embed=view.make_embed() if view else discord.Embed(
+                    title="🧹 Maps Cleared",
+                    description="All village maps have been reset for today.",
+                    color=discord.Color.green(),
+                ),
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
 
 @client.event
 async def on_ready():
-    global last_reset_date
-    register_commands(tree)
+    global commands_registered, last_reset_date
     guild = discord.Object(id=GUILD_ID)
-    tree.copy_global_to(guild=guild)
+    if not commands_registered:
+        register_commands(tree)
+        tree.copy_global_to(guild=guild)
+        commands_registered = True
+
+    await tree.sync(guild=guild)
     tree.clear_commands(guild=None)
     await tree.sync()
-    await tree.sync(guild=guild)
     print(f"✅ Synced commands to guild {GUILD_ID} and cleared global commands")
     
     # Debug: Print all registered commands  
@@ -108,6 +132,47 @@ async def on_ready():
             save_last_reset_date(last_reset_date)
     if not reset_loop.is_running():
         reset_loop.start()
+
+
+@tree.error
+async def on_app_command_error(interaction: discord.Interaction, error: discord.app_commands.AppCommandError):
+    root_error = error
+    while isinstance(root_error, discord.app_commands.AppCommandError):
+        original = getattr(root_error, "original", None)
+        if original is None:
+            break
+        root_error = original
+
+    if isinstance(root_error, discord.NotFound) and root_error.code == 10062:
+        logger.info("Ignoring response to expired interaction")
+        return
+
+    if isinstance(error, discord.app_commands.CommandNotFound):
+        command_name = interaction.data.get("name", "unknown") if interaction.data else "unknown"
+        logger.warning(
+            "Received stale application command %r while command registrations are refreshing",
+            command_name,
+        )
+        message = (
+            "The bot is refreshing its slash commands. Wait for the startup "
+            "'Synced commands' message, then try again."
+        )
+    else:
+        logger.error(
+            "Application command failed",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+        message = "That command failed unexpectedly. The error has been logged."
+
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+    except discord.NotFound as response_error:
+        if response_error.code != 10062:
+            raise
+        logger.info("Could not report command error because interaction expired")
 
 
 @tasks.loop(minutes=1)

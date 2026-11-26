@@ -572,8 +572,10 @@ def generate_plot(
 
     for point in points:
         x, y, color = get_point_data_fn(point)
-        plot_color = plot_colors.get(color.lower(), color.lower())
-        ax.scatter(x, y, color=plot_color, s=50, edgecolors="black")
+        normalized_color = color.strip().lower()
+        plot_color = plot_colors.get(normalized_color, normalized_color)
+        edge_color = "white" if normalized_color == "black" else "black"
+        ax.scatter(x, y, color=plot_color, s=50, edgecolors=edge_color)
         ax.text(x, y - 4, f"({int(x)}, {int(y)})", fontsize=10, color="black", ha="center", va="top")
 
     tsp_path = os.path.join(os.getcwd(), "route.png")
@@ -594,27 +596,9 @@ def generate_plot(
             print("TSP overlay failed:", e)
 
     if include_fake and user_id is not None:
-        date_seed = datetime.utcnow().strftime("%Y-%m-%d")
-        random.seed(f"{user_id}-{date_seed}")
-
-        axis_type = random.choice(["x=80", "x=-80", "y=80", "y=-80"])
-        if axis_type == "x=80":
-            fake_x = 80
-            fake_y = random.randint(-160, 160)
-        elif axis_type == "x=-80":
-            fake_x = -80
-            fake_y = random.randint(-160, 160)
-        elif axis_type == "y=80":
-            fake_y = 80
-            fake_x = random.randint(-160, 160)
-        else:
-            fake_y = -80
-            fake_x = random.randint(-160, 160)
-
-        fake_color = random.choice(color_options).lower()
+        fake_x, fake_y, fake_color = generate_fake_point(user_id, color_options)
         fake_plot_color = plot_colors.get(fake_color, fake_color)
         ax.scatter(fake_x, fake_y, color=fake_plot_color, zorder=1)
-        ax.text(fake_x, fake_y - 4, f"({int(fake_x)}, {int(fake_y)})", fontsize=10, color="black", ha="center", va="top")
         return_info = (fake_x, fake_y, fake_color)
     else:
         return_info = None
@@ -634,3 +618,63 @@ def generate_plot(
     plt.close(fig)
     plt.close(fig)
     return buf, return_info
+
+
+def generate_fake_point(user_id: int, color_options: list[str]) -> tuple[int, int, str]:
+    date_seed = datetime.utcnow().strftime("%Y-%m-%d")
+    rng = random.Random(f"{user_id}-{date_seed}")
+
+    axis_type = rng.choice(["x=80", "x=-80", "y=80", "y=-80"])
+    if axis_type == "x=80":
+        fake_x, fake_y = 80, rng.randint(-160, 160)
+    elif axis_type == "x=-80":
+        fake_x, fake_y = -80, rng.randint(-160, 160)
+    elif axis_type == "y=80":
+        fake_x, fake_y = rng.randint(-160, 160), 80
+    else:
+        fake_x, fake_y = rng.randint(-160, 160), -80
+
+    return fake_x, fake_y, rng.choice(color_options).lower()
+
+
+def overlay_fake_pearl(
+    image: io.BytesIO,
+    fake_point: tuple[int, int, str],
+    plot_colors: dict,
+) -> io.BytesIO:
+    fake_x, fake_y, fake_color = fake_point
+    fig, ax = plt.subplots(figsize=(6, 6))
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    ax.set_xlim(160, -160)
+    ax.set_ylim(-160, 160)
+    ax.set_axis_off()
+    ax.scatter(
+        fake_x,
+        fake_y,
+        color=plot_colors.get(fake_color, fake_color),
+        s=50,
+        zorder=10,
+    )
+
+    overlay = io.BytesIO()
+    fig.savefig(
+        overlay,
+        format="png",
+        bbox_inches=None,
+        pad_inches=0.2,
+        transparent=True,
+    )
+    plt.close(fig)
+    overlay.seek(0)
+
+    base_image = Image.open(image).convert("RGBA")
+    pearl_overlay = Image.open(overlay).convert("RGBA")
+    if base_image.size != pearl_overlay.size:
+        pearl_overlay = pearl_overlay.resize(base_image.size, Image.Resampling.LANCZOS)
+
+    result = Image.alpha_composite(base_image, pearl_overlay)
+    output = io.BytesIO()
+    result.save(output, format="PNG")
+    output.seek(0)
+    return output
