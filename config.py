@@ -59,7 +59,7 @@ PEARL_PING_ROLES = {
         "threshold": threshold,
         "role_id": _optional_int(f"DOGVILLE_PING_{threshold}_ROLE_ID"),
     }
-    for threshold in (20, 33, 55)
+    for threshold in (10, 20, 33, 55)
 }
 PEARL_PING_ROLES.update({
     f"capital_{threshold}": {
@@ -68,7 +68,7 @@ PEARL_PING_ROLES.update({
         "threshold": threshold,
         "role_id": _optional_int(f"CAPITAL_PING_{threshold}_ROLE_ID"),
     }
-    for threshold in (20, 33, 55)
+    for threshold in (10, 20, 33, 55)
 })
 PEARL_PING_ROLES.update({
     f"all_{threshold}": {
@@ -77,7 +77,7 @@ PEARL_PING_ROLES.update({
         "threshold": threshold,
         "role_id": _optional_int(f"ALL_PING_{threshold}_ROLE_ID"),
     }
-    for threshold in (20, 40, 55, 70, 85, 100, 115, 130)
+    for threshold in (20, 33, 55, 70, 85, 100, 115, 130)
 })
 PEARL_REFILLER_ROLE_ID = _optional_int("PEARL_REFILLER_ROLE_ID")
 GUILD_ID = _require_int("GUILD_ID")
